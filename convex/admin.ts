@@ -46,9 +46,10 @@ export const administrators = query({
     }
     const configured = [
       ...new Set(
-        (process.env.ADMIN_EMAILS || "")
+        ((globalThis as { process?: { env?: Record<string, string | undefined> } })
+          .process?.env?.ADMIN_EMAILS || "")
           .split(",")
-          .map((email) => email.trim().toLowerCase())
+          .map((email: string) => email.trim().toLowerCase())
           .filter(Boolean),
       ),
     ];
@@ -135,73 +136,7 @@ export const getContent = query({
     return ctx.db.get(id);
   },
 });
-export const saveContent = mutation({
-  args: { id: v.optional(v.id("content")), data: v.object(contentFields) },
-  handler: async (ctx, { id, data }) => {
-    const actor = await requireAdmin(ctx);
-    if (
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug) ||
-      data.slug.length > 120 ||
-      data.title.trim().length < 3 ||
-      data.title.length > 200 ||
-      data.body.length > 150000 ||
-      data.excerpt.length > 1000
-    )
-      throw new Error("Check title, slug and content length.");
-    if (
-      data.relatedIds.length > 12 ||
-      data.tags.length > 20 ||
-      data.specifications.length > 50
-    )
-      throw new Error("Too many related items, tags, or specifications.");
-    if (data.affiliateUrl && !affiliateAllowed(data.affiliateUrl))
-      throw new Error(
-        "Use a full HTTPS URL on an approved Amazon marketplace.",
-      );
-    if (data.image && !imageAllowed(data.image))
-      throw new Error("Use a local image or a permitted HTTPS image host.");
-    const duplicate = await ctx.db
-      .query("content")
-      .withIndex("by_slug", (q) => q.eq("slug", data.slug))
-      .unique();
-    if (duplicate && duplicate._id !== id)
-      throw new Error("This slug is already used.");
-    if (data.categoryId && !(await ctx.db.get(data.categoryId)))
-      throw new Error("Category does not exist.");
-    for (const relatedId of data.relatedIds)
-      if (!(await ctx.db.get(relatedId)))
-        throw new Error("Related item does not exist.");
-    if (
-      data.status === "published" &&
-      (!data.excerpt.trim() ||
-        !data.body.trim() ||
-        !data.author.trim() ||
-        (data.kind === "product" && !data.source.trim()))
-    )
-      throw new Error(
-        "Published content needs an excerpt, body, author, and product data source.",
-      );
-    const old = id ? await ctx.db.get(id) : null;
-    if (id && !old) throw new Error("Item not found.");
-    const record = {
-      ...data,
-      updatedAt: Date.now(),
-      publishedAt:
-        data.status === "published"
-          ? old?.publishedAt || Date.now()
-          : old?.publishedAt,
-    };
-    const target = id || (await ctx.db.insert("content", record));
-    if (id) await ctx.db.patch(id, record);
-    await audit(
-      ctx,
-      actor._id,
-      id ? "content.update" : "content.create",
-      target,
-    );
-    return target;
-  },
-});
+v
 export const deleteContent = mutation({
   args: { id: v.id("content") },
   handler: async (ctx, { id }) => {

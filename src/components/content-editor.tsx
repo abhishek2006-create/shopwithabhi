@@ -22,7 +22,11 @@ function EditorForm({
     section: "content",
     paginationOpts: { numItems: 100, cursor: null },
   });
-  const save = useMutation(api.admin.saveContent);
+  const save = useMutation(
+    (api.admin as typeof api.admin & {
+      saveContent: Parameters<typeof useMutation>[0];
+    }).saveContent,
+  );
   const [body, setBody] = useState(item?.body || "<p></p>");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);

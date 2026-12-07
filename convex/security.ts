@@ -48,22 +48,65 @@ export function affiliateAllowed(value: string) {
     return false;
   }
 }
-export function imageAllowed(value: string) {
-  if (/^\/(?!\/)[a-zA-Z0-9/_\-.]+$/.test(value)) return true;
+
+const APPROVED_IMAGE_HOSTS = new Set([
+  "images.unsplash.com",
+
+  // Add the exact hostname of your trusted image provider here.
+  // Examples:
+  // "cdn.shopify.com",
+  // "images-na.ssl-images-amazon.com",
+  // "m.media-amazon.com",
+]);
+
+function isApprovedImageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+
+  // Exact hostname matches
+  if (APPROVED_IMAGE_HOSTS.has(host)) {
+    return true;
+  }
+
+  // Convex image hosting
+  return (
+    host.endsWith(".convex.cloud") ||
+    host.endsWith(".convex.site")
+  );
+}
+
+export function imageAllowed(value: string): boolean {
+  const image = value.trim();
+
+  if (!image) return true;
+
+  // Allow safe local public asset paths
+  if (
+    image.startsWith("/") &&
+    !image.startsWith("//") &&
+    !image.includes("\\") &&
+    !image.split("/").includes("..") &&
+    /^\/[a-zA-Z0-9/_\-.]+$/.test(image)
+  ) {
+    return true;
+  }
+
   try {
-    const url = new URL(value);
+    const url = new URL(image);
+
     return (
       url.protocol === "https:" &&
       !url.username &&
       !url.password &&
-      (url.hostname === "images.unsplash.com" ||
-        url.hostname.endsWith(".convex.cloud") ||
-        url.hostname.endsWith(".convex.site"))
+      !!url.hostname &&
+      isApprovedImageHost(url.hostname)
     );
   } catch {
     return false;
   }
 }
+
+declare const process: { env: Record<string, string | undefined> };
+
 export function gateway(secret: string) {
   if (
     !process.env.FORM_GATEWAY_SECRET ||
